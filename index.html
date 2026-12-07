@@ -95,11 +95,6 @@ body{ padding-top:env(safe-area-inset-top); padding-left:env(safe-area-inset-lef
   #main-view-area{ padding:8px; }
   .gantt-cell{ min-width:34px; }
 }
-/* Sotto i 1024px (breakpoint lg) l'app smette di comportarsi come un
-   riquadro fisso a scroll interni (adatto al desktop) e diventa una
-   pagina normale che scorre tutta insieme dall'alto verso il basso:
-   prima la fascia con titolo/ricerca/filtri/parser, poi il calendario
-   con spazio pieno. Elimina il problema del fondo pagina irraggiungibile. */
 @media (max-width:1023px){
   html, body{ height:auto !important; min-height:100%; overflow-y:auto !important; overflow-x:hidden !important; -webkit-overflow-scrolling:touch; }
   #app-shell{ height:auto !important; min-height:100dvh; overflow:visible !important; }
@@ -353,7 +348,7 @@ body{ padding-top:env(safe-area-inset-top); padding-left:env(safe-area-inset-lef
       </div>
       <div id="month-nav" class="flex items-center gap-2">
         <button onclick="changeMonth(-1)" class="w-9 h-9 rounded-lg btn-ghost flex items-center justify-center"><i class="fa-solid fa-chevron-left"></i></button>
-        <button onclick="goToCurrentDate()" class="font-display font-semibold text-base w-44 text-center" id="calendar-month-title">—</button>
+        <button onclick="goToCurrentDate()" class="font-display font-semibold text-base w-44 text-center" id="calendar-month-title" title="Torna al mese corrente">—</button>
         <button onclick="changeMonth(1)" class="w-9 h-9 rounded-lg btn-ghost flex items-center justify-center"><i class="fa-solid fa-chevron-right"></i></button>
       </div>
     </div>
@@ -377,12 +372,6 @@ body{ padding-top:env(safe-area-inset-top); padding-left:env(safe-area-inset-lef
 </div>
 
 <script>
-/* ==========================================================================
-   INCOLLA QUI SOTTO l'URL della tua Web App di Google Apps Script
-   (quello che finisce in /exec). Una volta inserito e ricaricato questo
-   index.html su GitHub, la sincronizzazione funzionerà su ogni dispositivo
-   senza dover configurare nulla manualmente.
-   ========================================================================== */
 const DEFAULT_GOOGLE_SHEET_URL = 'https://script.google.com/macros/s/AKfycbx6hofL9mNRpRKYF-rsiFwEv6Fd2K7MKc91brs7NlYKP9s2XmuzseWT7uoTXRANnqq2iw/exec';
 
 const MONTHS_IT = ["Gennaio","Febbraio","Marzo","Aprile","Maggio","Giugno","Luglio","Agosto","Settembre","Ottobre","Novembre","Dicembre"];
@@ -429,7 +418,7 @@ const AppState = {
     { id:'ev-16', title:'Studio Azzurro: "Da vicino nessuno è normale"', location:'Museo Laboratorio della Mente (Santa Maria della Pietà)', type:'wishlist', startDate:'', endDate:'', plannedDate:null, notes:'Ore 9-17 (Mar-Sab). Mostra narrativa sulla storia del manicomio.', priority:'media', active:true },
     { id:'ev-17', title:'"Hidden Noise: Sonitus Occulti"', location:'Villa Lontana (Via Cassia 105)', type:'wishlist', startDate:'', endDate:'', plannedDate:null, notes:"Ricerca sonora con archivio Fluxus (Arcangel/Lindwall).", priority:'bassa', active:true }
   ],
-  currentDate: new Date(2026,4,25),
+  currentDate: new Date(),
   viewMode: 'calendar',
   searchQuery: '',
   categoryFilters: new Set(['exhibition','concert','performance','wishlist']),
@@ -461,7 +450,18 @@ const AppState = {
   },
 
   saveData(){
-    localStorage.setItem('art_planner_v2', JSON.stringify({ events:this.events, darkMode:this.darkMode, categories:this.categories, googleSheetUrl:this.googleSheetUrl, lastSyncAt:this.lastSyncAt }));
+    const lastViewedYM = {
+      year: this.currentDate.getFullYear(),
+      month: this.currentDate.getMonth()
+    };
+    localStorage.setItem('art_planner_v2', JSON.stringify({
+      events: this.events,
+      darkMode: this.darkMode,
+      categories: this.categories,
+      googleSheetUrl: this.googleSheetUrl,
+      lastSyncAt: this.lastSyncAt,
+      lastViewedYM
+    }));
   },
   loadData(){
     const saved = localStorage.getItem('art_planner_v2');
@@ -473,8 +473,18 @@ const AppState = {
         if(data.categories && typeof data.categories === 'object') this.categories = data.categories;
         if(typeof data.googleSheetUrl === 'string' && data.googleSheetUrl) this.googleSheetUrl = data.googleSheetUrl;
         if(data.lastSyncAt) this.lastSyncAt = data.lastSyncAt;
-      }catch(e){ console.error('Errore caricamento dati locali', e); }
+        if(data.lastViewedYM && typeof data.lastViewedYM.year === 'number' && typeof data.lastViewedYM.month === 'number'){
+          this.currentDate = new Date(data.lastViewedYM.year, data.lastViewedYM.month, 1);
+        }else{
+          this.currentDate = new Date();
+        }
+      }catch(e){
+        console.error('Errore caricamento dati locali', e);
+        this.currentDate = new Date();
+      }
       this.categoryFilters = new Set(Object.keys(this.categories));
+    }else{
+      this.currentDate = new Date();
     }
   }
 };
@@ -892,11 +902,13 @@ function setViewMode(mode){
 }
 function changeMonth(delta){
   AppState.currentDate.setMonth(AppState.currentDate.getMonth() + delta);
+  AppState.saveData();
   renderMainView();
   updateHeaderDateTitle();
 }
 function goToCurrentDate(){
   AppState.currentDate = new Date();
+  AppState.saveData();
   renderMainView();
   updateHeaderDateTitle();
 }
